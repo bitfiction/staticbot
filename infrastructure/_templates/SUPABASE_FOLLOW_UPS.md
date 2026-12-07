@@ -2,7 +2,7 @@
 
 Open work after the 2026-12-07 upstream sync (self-hosted 0.8.6, Envoy, Postgres 17), the per-tenant Postgres redesign and the schema-upgrade and backup work (`_shared/supabase-db-lifecycle`). Everything below was validated with `tofu validate` and Docker only, never on real DOKS, ECS or Spaces.
 
-Branches: the 2026-12-07 sync is uncommitted on `main` in both `staticbot` and `staticbot-control-center`.
+Landed on `main` as `6e81706` (staticbot) and `1d9ce57` (staticbot-control-center). Anything below that is still open is *not* in those commits.
 
 ## 0. Done in the 2026-12-07 sync (self-hosted 0.8.6)
 

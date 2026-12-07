@@ -402,12 +402,12 @@ resource "aws_ecs_task_definition" "analytics" {
 
 locals {
   functions_seed = {
-    FUNCTIONS_MAIN_GZ         = base64gzip(file("${path.module}/docker/volumes/functions/main/index.ts"))
-    FUNCTIONS_MAIN_LOGGING_GZ = base64gzip(file("${path.module}/docker/volumes/functions/main/logging.ts"))
-    FUNCTIONS_MAIN_MEMORY_GZ  = base64gzip(file("${path.module}/docker/volumes/functions/main/memory-pressure.ts"))
-    FUNCTIONS_MAIN_EVENTS_GZ  = base64gzip(file("${path.module}/docker/volumes/functions/main/events/index.ts"))
-    FUNCTIONS_HELLO_GZ        = base64gzip(file("${path.module}/docker/volumes/functions/hello/index.ts"))
-    FUNCTIONS_DENO_GZ         = base64gzip(file("${path.module}/docker/volumes/functions/deno.jsonc"))
+    FUNCTIONS_MAIN_GZ                 = base64gzip(file("${path.module}/docker/volumes/functions/main/index.ts"))
+    FUNCTIONS_MAIN_LOGGING_GZ         = base64gzip(file("${path.module}/docker/volumes/functions/main/logging.ts"))
+    FUNCTIONS_MAIN_MEMORY_PRESSURE_GZ = base64gzip(file("${path.module}/docker/volumes/functions/main/memory-pressure.ts"))
+    FUNCTIONS_MAIN_EVENTS_GZ          = base64gzip(file("${path.module}/docker/volumes/functions/main/events/index.ts"))
+    FUNCTIONS_HELLO_GZ                = base64gzip(file("${path.module}/docker/volumes/functions/hello/index.ts"))
+    FUNCTIONS_DENO_GZ                 = base64gzip(file("${path.module}/docker/volumes/functions/deno.jsonc"))
   }
 }
 
@@ -506,7 +506,7 @@ resource "aws_ecs_task_definition" "functions" {
         mkdir -p /home/deno/functions/main/events /home/deno/functions/hello
         echo "$FUNCTIONS_MAIN_GZ" | base64 -d | gunzip > /home/deno/functions/main/index.ts
         echo "$FUNCTIONS_MAIN_LOGGING_GZ" | base64 -d | gunzip > /home/deno/functions/main/logging.ts
-        echo "$FUNCTIONS_MAIN_MEMORY_GZ" | base64 -d | gunzip > /home/deno/functions/main/memory-pressure.ts
+        echo "$FUNCTIONS_MAIN_MEMORY_PRESSURE_GZ" | base64 -d | gunzip > /home/deno/functions/main/memory-pressure.ts
         echo "$FUNCTIONS_MAIN_EVENTS_GZ" | base64 -d | gunzip > /home/deno/functions/main/events/index.ts
         [ -e /home/deno/functions/hello/index.ts ] || echo "$FUNCTIONS_HELLO_GZ" | base64 -d | gunzip > /home/deno/functions/hello/index.ts
         [ -e /home/deno/functions/deno.jsonc ] || echo "$FUNCTIONS_DENO_GZ" | base64 -d | gunzip > /home/deno/functions/deno.jsonc

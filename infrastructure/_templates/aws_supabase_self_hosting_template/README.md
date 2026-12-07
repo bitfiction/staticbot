@@ -22,7 +22,7 @@ Internet → ALB (HTTP :80) → Envoy (api-gw) → Supabase services (Cloud Map:
 | PostgreSQL | supabase/postgres:17.6.1.136 (+ backup and migrate containers) |
 | API gateway | envoyproxy/envoy:v1.39.6 |
 | Auth | supabase/gotrue:v2.199.0 |
-| PostgREST | postgrest/postgrest:v14.17 |
+| PostgREST | postgrest/postgrest:v14.18 |
 | Realtime | supabase/realtime:v2.177.1 |
 | Storage / ImgProxy | supabase/storage-api:v1.98.7 / ghcr.io/imgproxy/imgproxy:v4.0.25 |
 | Studio | supabase/studio:2026.11.30-sha-2135b29 |

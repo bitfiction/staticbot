@@ -62,3 +62,7 @@ dist/
 coverage.txt
 coverage.html
 .aider*
+
+# Manual deployments: state and local tfvars, kept out of the repo. Ignored as a
+# directory so a `git add -A` cannot sweep in state or credentials.
+infrastructure/__manual_deployments/
