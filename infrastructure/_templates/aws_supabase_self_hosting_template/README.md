@@ -20,17 +20,17 @@ Internet → ALB (HTTP :80) → Envoy (api-gw) → Supabase services (Cloud Map:
 | Service | Image |
 |---------|-------|
 | PostgreSQL | supabase/postgres:17.6.1.136 (+ backup and migrate containers) |
-| API gateway | envoyproxy/envoy:v1.39.1 |
-| Auth | supabase/gotrue:v2.196.0 |
+| API gateway | envoyproxy/envoy:v1.39.6 |
+| Auth | supabase/gotrue:v2.199.0 |
 | PostgREST | postgrest/postgrest:v14.17 |
-| Realtime | supabase/realtime:v2.134.10 |
-| Storage / ImgProxy | supabase/storage-api:v1.74.0 / darthsim/imgproxy:v3.31.4 |
-| Studio | supabase/studio:2026.09.07-sha-7996410 |
-| Meta | supabase/postgres-meta:v0.99.0 |
-| Analytics | supabase/logflare:1.50.10 |
-| Functions | supabase/edge-runtime:v1.76.2 |
-| Supavisor | supabase/supavisor:2.9.12 |
-| Vector | timberio/vector:0.53.0-alpine |
+| Realtime | supabase/realtime:v2.177.1 |
+| Storage / ImgProxy | supabase/storage-api:v1.98.7 / ghcr.io/imgproxy/imgproxy:v4.0.25 |
+| Studio | supabase/studio:2026.11.30-sha-2135b29 |
+| Meta | supabase/postgres-meta:v0.100.1 |
+| Analytics | supabase/logflare:1.56.0 |
+| Functions | supabase/edge-runtime:v1.79.2 |
+| Supavisor | supabase/supavisor:2.10.2 |
+| Vector | timberio/vector:0.62.0-alpine |
 
 ## How config files reach the tasks
 

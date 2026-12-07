@@ -137,10 +137,12 @@ resource "kubernetes_config_map" "envoy_config" {
 
   data = {
     "envoy.yaml" = file("${path.module}/docker/volumes/api/envoy/envoy.yaml")
+    # Upstream points this cluster at the Compose service name `realtime`.
+    # The tenant runs no Realtime of its own, so repoint it at the shared one.
     "cds.yaml" = replace(
       file("${path.module}/docker/volumes/api/envoy/cds.yaml"),
-      "address: realtime-dev.supabase-realtime",
-      "address: ${local.realtime_host}"
+      "address: realtime\n",
+      "address: ${local.realtime_host}\n"
     )
     "lds.template.yaml" = replace(
       file("${path.module}/docker/volumes/api/envoy/lds.template.yaml"),
@@ -161,9 +163,12 @@ resource "kubernetes_config_map" "functions_init" {
   }
 
   data = {
-    "main-index.ts"  = file("${path.module}/docker/volumes/functions/main/index.ts")
-    "hello-index.ts" = file("${path.module}/docker/volumes/functions/hello/index.ts")
-    "deno.jsonc"     = file("${path.module}/docker/volumes/functions/deno.jsonc")
+    "main-index.ts"           = file("${path.module}/docker/volumes/functions/main/index.ts")
+    "main-logging.ts"         = file("${path.module}/docker/volumes/functions/main/logging.ts")
+    "main-memory-pressure.ts" = file("${path.module}/docker/volumes/functions/main/memory-pressure.ts")
+    "main-events-index.ts"    = file("${path.module}/docker/volumes/functions/main/events/index.ts")
+    "hello-index.ts"          = file("${path.module}/docker/volumes/functions/hello/index.ts")
+    "deno.jsonc"              = file("${path.module}/docker/volumes/functions/deno.jsonc")
   }
 }
 

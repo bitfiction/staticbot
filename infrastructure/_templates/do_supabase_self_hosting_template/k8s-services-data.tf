@@ -529,7 +529,7 @@ resource "kubernetes_daemonset" "vector" {
 
         container {
           name  = "vector"
-          image = "timberio/vector:0.53.0-alpine"
+          image = "timberio/vector:0.62.0-alpine"
 
           args = ["--config", "/etc/vector/vector.json"]
 
@@ -549,6 +549,14 @@ resource "kubernetes_daemonset" "vector" {
                 field_path = "spec.nodeName"
               }
             }
+          }
+          # Vector 0.57+ stopped expanding ${VAR} inside the config unless this
+          # is set. The logflare sink needs it for LOGFLARE_PUBLIC_ACCESS_TOKEN,
+          # otherwise it sends the literal placeholder as the API key and every
+          # log is rejected.
+          env {
+            name  = "VECTOR_DANGEROUSLY_ALLOW_ENV_VAR_INTERPOLATION"
+            value = "true"
           }
 
           volume_mount {

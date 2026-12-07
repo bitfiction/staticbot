@@ -47,17 +47,17 @@ All services run in a `supabase` K8s namespace and reach each other by Service n
 | Service | Image | Port | Purpose |
 |---------|-------|------|---------|
 | PostgreSQL | supabase/postgres:17.6.1.136 (+ backup sidecar) | 5432 | Database |
-| API gateway | envoyproxy/envoy:v1.39.1 | 8000 | Routing, API key checks, `sb_` key translation |
-| Auth (GoTrue) | supabase/gotrue:v2.196.0 | 9999 | Authentication |
+| API gateway | envoyproxy/envoy:v1.39.6 | 8000 | Routing, API key checks, `sb_` key translation |
+| Auth (GoTrue) | supabase/gotrue:v2.199.0 | 9999 | Authentication |
 | PostgREST | postgrest/postgrest:v14.17 | 3000 | Auto-generated REST API |
-| Realtime | supabase/realtime:v2.134.10 | 4000 | WebSocket subscriptions |
-| Storage + ImgProxy | supabase/storage-api:v1.74.0 + darthsim/imgproxy:v3.31.4 | 5000/5001 | File storage (shared pod) |
-| Studio | supabase/studio:2026.09.07-sha-7996410 | 3000 | Dashboard UI |
-| Meta | supabase/postgres-meta:v0.99.0 | 8080 | Database management API |
-| Analytics | supabase/logflare:1.50.10 | 4000 | Log analytics (Studio Logs Explorer) |
-| Functions | supabase/edge-runtime:v1.76.2 | 9000 | Edge functions (Deno) |
-| Supavisor | supabase/supavisor:2.9.12 | 5432/6543 | Connection pooler |
-| Vector | timberio/vector:0.53.0-alpine (DaemonSet) | 9001 | Log forwarding |
+| Realtime | supabase/realtime:v2.177.1 | 4000 | WebSocket subscriptions |
+| Storage + ImgProxy | supabase/storage-api:v1.98.7 + ghcr.io/imgproxy/imgproxy:v4.0.25 | 5000/5001 | File storage (shared pod) |
+| Studio | supabase/studio:2026.11.30-sha-2135b29 | 3000 | Dashboard UI |
+| Meta | supabase/postgres-meta:v0.100.1 | 8080 | Database management API |
+| Analytics | supabase/logflare:1.56.0 | 4000 | Log analytics (Studio Logs Explorer) |
+| Functions | supabase/edge-runtime:v1.79.2 | 9000 | Edge functions (Deno) |
+| Supavisor | supabase/supavisor:2.10.2 | 5432/6543 | Connection pooler |
+| Vector | timberio/vector:0.62.0-alpine (DaemonSet) | 9001 | Log forwarding |
 
 ### How it differs from docker-compose
 

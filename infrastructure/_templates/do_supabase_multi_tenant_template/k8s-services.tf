@@ -21,7 +21,7 @@ resource "kubernetes_deployment" "auth" {
       spec {
         container {
           name  = "auth"
-          image = "supabase/gotrue:v2.196.0"
+          image = "supabase/gotrue:v2.199.0"
 
           port {
             container_port = 9999
@@ -47,6 +47,15 @@ resource "kubernetes_deployment" "auth" {
           env {
             name  = "GOTRUE_DB_DATABASE_URL"
             value = local.db_uri_auth
+          }
+          # Without these Auth opens a new database connection per query.
+          env {
+            name  = "GOTRUE_DB_MAX_POOL_SIZE"
+            value = "10"
+          }
+          env {
+            name  = "GOTRUE_DB_MAX_IDLE_POOL_SIZE"
+            value = "10"
           }
           env {
             name  = "GOTRUE_SITE_URL"
@@ -246,7 +255,7 @@ resource "kubernetes_deployment" "rest" {
       spec {
         container {
           name    = "rest"
-          image   = "postgrest/postgrest:v14.17"
+          image   = "postgrest/postgrest:v14.18"
           command = ["postgrest"]
 
           port {
@@ -291,10 +300,6 @@ resource "kubernetes_deployment" "rest" {
                 key  = "PGRST_JWT_SECRET"
               }
             }
-          }
-          env {
-            name  = "PGRST_DB_USE_LEGACY_GUCS"
-            value = "false"
           }
           env {
             name  = "PGRST_APP_SETTINGS_JWT_EXP"
@@ -381,7 +386,7 @@ resource "kubernetes_deployment" "storage" {
       spec {
         container {
           name  = "storage"
-          image = "supabase/storage-api:v1.74.0"
+          image = "supabase/storage-api:v1.98.7"
 
           port {
             container_port = 5000
@@ -407,8 +412,8 @@ resource "kubernetes_deployment" "storage" {
             }
           }
           env {
-            name  = "POSTGREST_URL"
-            value = "http://rest:3000"
+            name  = "UPLOAD_SIGNED_URL_EXPIRATION_TIME"
+            value = "7200"
           }
           # Legacy symmetric HS256 key
           env {
@@ -603,7 +608,7 @@ resource "kubernetes_deployment" "meta" {
       spec {
         container {
           name  = "meta"
-          image = "supabase/postgres-meta:v0.99.0"
+          image = "supabase/postgres-meta:v0.100.1"
 
           port {
             container_port = 8080
@@ -719,7 +724,7 @@ resource "kubernetes_deployment" "functions" {
           image = "busybox:1.36"
           command = [
             "sh", "-c",
-            "mkdir -p /functions/main /functions/hello && cp /init/main-index.ts /functions/main/index.ts && cp -n /init/hello-index.ts /functions/hello/index.ts && cp -n /init/deno.jsonc /functions/deno.jsonc"
+            "mkdir -p /functions/main/events /functions/hello && cp /init/main-index.ts /functions/main/index.ts && cp /init/main-logging.ts /functions/main/logging.ts && cp /init/main-memory-pressure.ts /functions/main/memory-pressure.ts && cp /init/main-events-index.ts /functions/main/events/index.ts && cp -n /init/hello-index.ts /functions/hello/index.ts && cp -n /init/deno.jsonc /functions/deno.jsonc"
           ]
 
           volume_mount {
@@ -735,10 +740,11 @@ resource "kubernetes_deployment" "functions" {
 
         container {
           name  = "functions"
-          image = "supabase/edge-runtime:v1.76.2"
+          image = "supabase/edge-runtime:v1.79.2"
           command = [
             "start",
             "--user-worker-request-idle-timeout", "150000",
+            "--event-worker", "/home/deno/functions/main/events",
             "--main-service", "/home/deno/functions/main"
           ]
 
@@ -934,7 +940,7 @@ resource "kubernetes_deployment" "api_gw" {
       spec {
         container {
           name  = "api-gw"
-          image = "envoyproxy/envoy:v1.39.1"
+          image = "envoyproxy/envoy:v1.39.6"
 
           port {
             container_port = 8000

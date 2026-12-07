@@ -9,12 +9,12 @@ Each tenant gets its **own Postgres**. Roles, passwords, extensions, pg_net, pg_
 | Service | Image | Resources (req → limit) |
 |---------|-------|-------------------------|
 | PostgreSQL | supabase/postgres:17.6.1.136 (+ backup sidecar: continuous WAL archive, daily base backups) | 100m/256Mi → 1/1Gi, PVC `db_storage_size` |
-| API gateway (Envoy) | envoyproxy/envoy:v1.39.1 | 20m/64Mi → 300m/256Mi |
-| Auth (GoTrue) | supabase/gotrue:v2.196.0 | 30m/64Mi → 200m/256Mi |
+| API gateway (Envoy) | envoyproxy/envoy:v1.39.6 | 20m/64Mi → 300m/256Mi |
+| Auth (GoTrue) | supabase/gotrue:v2.199.0 | 30m/64Mi → 200m/256Mi |
 | PostgREST | postgrest/postgrest:v14.17 | 30m/64Mi → 200m/256Mi |
-| Storage API | supabase/storage-api:v1.74.0 (S3 backend: DO Spaces, `tenants/{id}/` prefix) | 50m/128Mi → 300m/384Mi |
-| Meta | supabase/postgres-meta:v0.99.0 | 20m/64Mi → 200m/256Mi |
-| Edge Functions | supabase/edge-runtime:v1.76.2 | 40m/128Mi → 500m/512Mi |
+| Storage API | supabase/storage-api:v1.98.7 (S3 backend: DO Spaces, `tenants/{id}/` prefix) | 50m/128Mi → 300m/384Mi |
+| Meta | supabase/postgres-meta:v0.100.1 | 20m/64Mi → 200m/256Mi |
+| Edge Functions | supabase/edge-runtime:v1.79.2 | 40m/128Mi → 500m/512Mi |
 
 Shared (from the shared module, `supabase-shared` namespace): Realtime, Supavisor, ImgProxy, Analytics/Vector and the tenant router.
 

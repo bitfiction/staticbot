@@ -52,7 +52,7 @@ SERVICE_IMAGES = {
     "rest":      "postgrest/postgrest:",
     "realtime":  "supabase/realtime:",
     "storage":   "supabase/storage-api:",
-    "imgproxy":  "darthsim/imgproxy:",
+    "imgproxy":  "ghcr.io/imgproxy/imgproxy:",
     "meta":      "supabase/postgres-meta:",
     "functions": "supabase/edge-runtime:",
     "analytics": "supabase/logflare:",
@@ -85,7 +85,9 @@ TEMPLATES = {
         "label": "Multi-Tenant Shared",
         "base": WORKSPACE / "staticbot-control-center" / "infra" / "digitalocean" / "modules-tenants" / "shared",
         "docker_sync": "subset",
-        "db_lifecycle": "db-lifecycle",
+        # The shared module runs no migrate/backup machinery of its own, so it
+        # has no copy of DB_LIFECYCLE_SOURCE to keep in sync.
+        "db_lifecycle": None,
     },
     "mt_tenant": {
         "label": "Multi-Tenant Per-Tenant",
@@ -107,6 +109,9 @@ VOLUME_DIRS = ["volumes/db", "volumes/api", "volumes/pooler", "volumes/logs", "v
 SUBSET_REQUIRED = {
     "mt_tenant": [
         "volumes/functions/deno.jsonc",
+        "volumes/functions/main/logging.ts",
+        "volumes/functions/main/memory-pressure.ts",
+        "volumes/functions/main/events/index.ts",
         "volumes/api/envoy/envoy.yaml",
         "volumes/api/envoy/cds.yaml",
         "volumes/api/envoy/lds.template.yaml",
@@ -487,6 +492,8 @@ def detect_db_lifecycle(image_changes: list[dict], volume_diffs: list[dict]) -> 
         items.append({"kind": "template_migration", "files": changed_sql})
 
     for tmpl in TEMPLATES.values():
+        if tmpl["db_lifecycle"] is None:
+            continue
         copy = tmpl["base"] / tmpl["db_lifecycle"]
         result = subprocess.run(["diff", "-rq", str(DB_LIFECYCLE_SOURCE), str(copy)], capture_output=True, text=True)
         if result.returncode != 0:
@@ -695,6 +702,8 @@ def apply_safe():
             print(f"  {message}")
 
     for tmpl in TEMPLATES.values():
+        if tmpl["db_lifecycle"] is None:
+            continue
         copy = tmpl["base"] / tmpl["db_lifecycle"]
         copy.parent.mkdir(parents=True, exist_ok=True)
         result = subprocess.run(

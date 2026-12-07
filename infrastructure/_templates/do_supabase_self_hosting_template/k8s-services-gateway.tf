@@ -27,7 +27,7 @@ resource "kubernetes_deployment" "api_gw" {
       spec {
         container {
           name  = "api-gw"
-          image = "envoyproxy/envoy:v1.39.1"
+          image = "envoyproxy/envoy:v1.39.6"
 
           port {
             container_port = 8000
@@ -204,7 +204,7 @@ resource "kubernetes_deployment" "studio" {
       spec {
         container {
           name  = "studio"
-          image = "supabase/studio:2026.09.07-sha-7996410"
+          image = "supabase/studio:2026.11.30-sha-2135b29"
 
           port {
             container_port = 3000
@@ -448,7 +448,7 @@ resource "kubernetes_deployment" "meta" {
       spec {
         container {
           name  = "meta"
-          image = "supabase/postgres-meta:v0.99.0"
+          image = "supabase/postgres-meta:v0.100.1"
 
           port {
             container_port = 8080
@@ -560,7 +560,7 @@ resource "kubernetes_deployment" "analytics" {
       spec {
         container {
           name  = "analytics"
-          image = "supabase/logflare:1.50.10"
+          image = "supabase/logflare:1.56.0"
 
           port {
             container_port = 4000
@@ -609,6 +609,12 @@ resource "kubernetes_deployment" "analytics" {
           env {
             name  = "LOGFLARE_SUPABASE_MODE"
             value = "true"
+          }
+          # Don't let Analytics linger on shutdown; the stop grace period is the
+          # backstop.
+          env {
+            name  = "LOGFLARE_SHUTDOWN_WITHDRAWAL_TIMEOUT_MS"
+            value = "0"
           }
           env {
             name = "LOGFLARE_PUBLIC_ACCESS_TOKEN"
@@ -728,7 +734,7 @@ resource "kubernetes_deployment" "functions" {
           image = "busybox:1.36"
           command = [
             "sh", "-c",
-            "mkdir -p /functions/main /functions/hello && cp /init/main-index.ts /functions/main/index.ts && cp -n /init/hello-index.ts /functions/hello/index.ts && cp -n /init/deno.jsonc /functions/deno.jsonc"
+            "mkdir -p /functions/main/events /functions/hello && cp /init/main-index.ts /functions/main/index.ts && cp /init/main-logging.ts /functions/main/logging.ts && cp /init/main-memory-pressure.ts /functions/main/memory-pressure.ts && cp /init/main-events-index.ts /functions/main/events/index.ts && cp -n /init/hello-index.ts /functions/hello/index.ts && cp -n /init/deno.jsonc /functions/deno.jsonc"
           ]
 
           volume_mount {
@@ -744,10 +750,11 @@ resource "kubernetes_deployment" "functions" {
 
         container {
           name  = "functions"
-          image = "supabase/edge-runtime:v1.76.2"
+          image = "supabase/edge-runtime:v1.79.2"
           command = [
             "start",
             "--user-worker-request-idle-timeout", "150000",
+            "--event-worker", "/home/deno/functions/main/events",
             "--main-service", "/home/deno/functions/main"
           ]
 
@@ -938,7 +945,7 @@ resource "kubernetes_deployment" "supavisor" {
       spec {
         container {
           name  = "supavisor"
-          image = "supabase/supavisor:2.9.12"
+          image = "supabase/supavisor:2.10.2"
 
           port {
             container_port = 5432

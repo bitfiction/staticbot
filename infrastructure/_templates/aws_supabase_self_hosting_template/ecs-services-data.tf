@@ -428,11 +428,15 @@ resource "aws_ecs_task_definition" "vector" {
   container_definitions = jsonencode([
     {
       name      = "vector"
-      image     = "timberio/vector:0.53.0-alpine"
+      image     = "timberio/vector:0.62.0-alpine"
       essential = true
       environment = [
         { name = "LOGFLARE_PUBLIC_ACCESS_TOKEN", value = var.logflare_public_access_token },
-        { name = "VECTOR_CONFIG", value = file("${path.module}/docker/volumes/logs/vector.yml") }
+        { name = "VECTOR_CONFIG", value = file("${path.module}/docker/volumes/logs/vector.yml") },
+        # Vector 0.57+ stopped expanding ${VAR} inside the config unless this is
+        # set. The logflare sink needs it for LOGFLARE_PUBLIC_ACCESS_TOKEN,
+        # otherwise it sends the literal placeholder as the API key.
+        { name = "VECTOR_DANGEROUSLY_ALLOW_ENV_VAR_INTERPOLATION", value = "true" }
       ]
       command = [
         "sh", "-c",

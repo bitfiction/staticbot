@@ -7,13 +7,11 @@
 # Realtime derives its tenant ID ("realtime-dev") from it.
 
 locals {
+  # Upstream addresses every cluster by its Compose service name; on ECS they
+  # resolve through Cloud Map as <service>.supabase.internal.
   envoy_cds = replace(
-    replace(
-      file("${path.module}/docker/volumes/api/envoy/cds.yaml"),
-      "address: realtime-dev.supabase-realtime",
-      "address: realtime.supabase.internal"
-    ),
-    "/(?m)address: (auth|rest|storage|functions|meta|studio)$/",
+    file("${path.module}/docker/volumes/api/envoy/cds.yaml"),
+    "/(?m)address: (auth|rest|realtime|storage|functions|meta|studio)$/",
     "address: $1.supabase.internal"
   )
 }
@@ -67,7 +65,7 @@ resource "aws_ecs_task_definition" "api_gw" {
   container_definitions = jsonencode([
     {
       name      = "api-gw"
-      image     = "envoyproxy/envoy:v1.39.1"
+      image     = "envoyproxy/envoy:v1.39.6"
       essential = true
       portMappings = [
         {
@@ -176,7 +174,7 @@ resource "aws_ecs_task_definition" "studio" {
   container_definitions = jsonencode([
     {
       name      = "studio"
-      image     = "supabase/studio:2026.09.07-sha-7996410"
+      image     = "supabase/studio:2026.11.30-sha-2135b29"
       essential = true
       portMappings = [
         {
@@ -282,7 +280,7 @@ resource "aws_ecs_task_definition" "meta" {
   container_definitions = jsonencode([
     {
       name      = "meta"
-      image     = "supabase/postgres-meta:v0.99.0"
+      image     = "supabase/postgres-meta:v0.100.1"
       essential = true
       portMappings = [
         {
@@ -355,7 +353,7 @@ resource "aws_ecs_task_definition" "analytics" {
   container_definitions = jsonencode([
     {
       name      = "analytics"
-      image     = "supabase/logflare:1.50.10"
+      image     = "supabase/logflare:1.56.0"
       essential = true
       portMappings = [
         {
@@ -375,6 +373,8 @@ resource "aws_ecs_task_definition" "analytics" {
         { name = "LOGFLARE_PRIVATE_ACCESS_TOKEN", value = var.logflare_private_access_token },
         { name = "LOGFLARE_SINGLE_TENANT", value = "true" },
         { name = "LOGFLARE_SUPABASE_MODE", value = "true" },
+        # Don't let Analytics linger on shutdown; the stop timeout is the backstop.
+        { name = "LOGFLARE_SHUTDOWN_WITHDRAWAL_TIMEOUT_MS", value = "0" },
         { name = "LOGFLARE_FEATURE_FLAG_OVERRIDE", value = "multibackend=true" },
         { name = "POSTGRES_BACKEND_URL", value = "postgresql://supabase_admin:${var.postgres_password}@db.supabase.internal:${var.postgres_port}/_supabase" },
         { name = "POSTGRES_BACKEND_SCHEMA", value = "_analytics" }
@@ -402,9 +402,12 @@ resource "aws_ecs_task_definition" "analytics" {
 
 locals {
   functions_seed = {
-    FUNCTIONS_MAIN_GZ  = base64gzip(file("${path.module}/docker/volumes/functions/main/index.ts"))
-    FUNCTIONS_HELLO_GZ = base64gzip(file("${path.module}/docker/volumes/functions/hello/index.ts"))
-    FUNCTIONS_DENO_GZ  = base64gzip(file("${path.module}/docker/volumes/functions/deno.jsonc"))
+    FUNCTIONS_MAIN_GZ         = base64gzip(file("${path.module}/docker/volumes/functions/main/index.ts"))
+    FUNCTIONS_MAIN_LOGGING_GZ = base64gzip(file("${path.module}/docker/volumes/functions/main/logging.ts"))
+    FUNCTIONS_MAIN_MEMORY_GZ  = base64gzip(file("${path.module}/docker/volumes/functions/main/memory-pressure.ts"))
+    FUNCTIONS_MAIN_EVENTS_GZ  = base64gzip(file("${path.module}/docker/volumes/functions/main/events/index.ts"))
+    FUNCTIONS_HELLO_GZ        = base64gzip(file("${path.module}/docker/volumes/functions/hello/index.ts"))
+    FUNCTIONS_DENO_GZ         = base64gzip(file("${path.module}/docker/volumes/functions/deno.jsonc"))
   }
 }
 
@@ -461,7 +464,7 @@ resource "aws_ecs_task_definition" "functions" {
   container_definitions = jsonencode([
     {
       name      = "functions"
-      image     = "supabase/edge-runtime:v1.76.2"
+      image     = "supabase/edge-runtime:v1.79.2"
       essential = true
       portMappings = [
         {
@@ -500,11 +503,14 @@ resource "aws_ecs_task_definition" "functions" {
       command = [
         <<-EOT
         set -e
-        mkdir -p /home/deno/functions/main /home/deno/functions/hello
+        mkdir -p /home/deno/functions/main/events /home/deno/functions/hello
         echo "$FUNCTIONS_MAIN_GZ" | base64 -d | gunzip > /home/deno/functions/main/index.ts
+        echo "$FUNCTIONS_MAIN_LOGGING_GZ" | base64 -d | gunzip > /home/deno/functions/main/logging.ts
+        echo "$FUNCTIONS_MAIN_MEMORY_GZ" | base64 -d | gunzip > /home/deno/functions/main/memory-pressure.ts
+        echo "$FUNCTIONS_MAIN_EVENTS_GZ" | base64 -d | gunzip > /home/deno/functions/main/events/index.ts
         [ -e /home/deno/functions/hello/index.ts ] || echo "$FUNCTIONS_HELLO_GZ" | base64 -d | gunzip > /home/deno/functions/hello/index.ts
         [ -e /home/deno/functions/deno.jsonc ] || echo "$FUNCTIONS_DENO_GZ" | base64 -d | gunzip > /home/deno/functions/deno.jsonc
-        exec edge-runtime start --user-worker-request-idle-timeout 150000 --main-service /home/deno/functions/main
+        exec edge-runtime start --user-worker-request-idle-timeout 150000 --event-worker /home/deno/functions/main/events --main-service /home/deno/functions/main
         EOT
       ]
       logConfiguration = {
@@ -568,7 +574,7 @@ resource "aws_ecs_task_definition" "supavisor" {
   container_definitions = jsonencode([
     {
       name      = "supavisor"
-      image     = "supabase/supavisor:2.9.12"
+      image     = "supabase/supavisor:2.10.2"
       essential = true
       portMappings = [
         {

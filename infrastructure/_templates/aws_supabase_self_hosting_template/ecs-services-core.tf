@@ -41,7 +41,7 @@ resource "aws_ecs_task_definition" "auth" {
   container_definitions = jsonencode([
     {
       name      = "auth"
-      image     = "supabase/gotrue:v2.196.0"
+      image     = "supabase/gotrue:v2.199.0"
       essential = true
       portMappings = [
         {
@@ -55,6 +55,9 @@ resource "aws_ecs_task_definition" "auth" {
         { name = "API_EXTERNAL_URL", value = local.api_external_url },
         { name = "GOTRUE_DB_DRIVER", value = "postgres" },
         { name = "GOTRUE_DB_DATABASE_URL", value = "postgres://supabase_auth_admin:${var.postgres_password}@db.supabase.internal:${var.postgres_port}/${var.postgres_db}" }, # using internal DNS
+        # Without these Auth opens a new database connection per query.
+        { name = "GOTRUE_DB_MAX_POOL_SIZE", value = "10" },
+        { name = "GOTRUE_DB_MAX_IDLE_POOL_SIZE", value = "10" },
         { name = "GOTRUE_SITE_URL", value = var.site_url },
         { name = "GOTRUE_URI_ALLOW_LIST", value = var.additional_redirect_urls },
         { name = "GOTRUE_DISABLE_SIGNUP", value = tostring(var.disable_signup) },
@@ -141,7 +144,7 @@ resource "aws_ecs_task_definition" "rest" {
   container_definitions = jsonencode([
     {
       name      = "rest"
-      image     = "postgrest/postgrest:v14.17"
+      image     = "postgrest/postgrest:v14.18"
       essential = true
       portMappings = [
         {
@@ -159,7 +162,6 @@ resource "aws_ecs_task_definition" "rest" {
         { name = "PGRST_ADMIN_SERVER_HOST", value = "localhost" },
         # Symmetric secret, or the JWKS when asymmetric keys are configured
         { name = "PGRST_JWT_SECRET", value = local.pgrst_jwt_secret },
-        { name = "PGRST_DB_USE_LEGACY_GUCS", value = "false" },
         { name = "PGRST_APP_SETTINGS_JWT_EXP", value = tostring(var.jwt_expiry) }
       ]
       command = ["postgrest"]
@@ -225,7 +227,7 @@ resource "aws_ecs_task_definition" "realtime" {
   container_definitions = jsonencode([
     {
       name      = "realtime"
-      image     = "supabase/realtime:v2.134.10"
+      image     = "supabase/realtime:v2.177.1"
       essential = true
       portMappings = [
         {
@@ -246,7 +248,11 @@ resource "aws_ecs_task_definition" "realtime" {
         { name = "SECRET_KEY_BASE", value = var.secret_key_base },
         { name = "METRICS_JWT_SECRET", value = var.jwt_secret },
         { name = "ERL_AFLAGS", value = "-proto_dist inet_tcp" },
-        { name = "DNS_NODES", value = "''" },
+        # Single node: no clustering. Upstream's entrypoint generates an
+        # ephemeral RELEASE_COOKIE when it is unset; set it explicitly (same
+        # value on every node) only if this service ever runs >1 task.
+        { name = "GEN_RPC_SOCKET_IP", value = "127.0.0.1" },
+        { name = "CLUSTER_STRATEGIES", value = "" },
         { name = "RLIMIT_NOFILE", value = "10000" },
         { name = "APP_NAME", value = "realtime" },
         { name = "SEED_SELF_HOST", value = "true" },
@@ -356,7 +362,7 @@ resource "aws_ecs_task_definition" "storage" {
   container_definitions = jsonencode([
     {
       name      = "storage"
-      image     = "supabase/storage-api:v1.74.0"
+      image     = "supabase/storage-api:v1.98.7"
       essential = true
       portMappings = [
         {
@@ -367,7 +373,7 @@ resource "aws_ecs_task_definition" "storage" {
       environment = concat([
         { name = "ANON_KEY", value = var.anon_key },
         { name = "SERVICE_KEY", value = var.service_role_key },
-        { name = "POSTGREST_URL", value = "http://rest.supabase.internal:3000" },
+        { name = "UPLOAD_SIGNED_URL_EXPIRATION_TIME", value = "7200" },
         { name = "AUTH_JWT_SECRET", value = var.jwt_secret },
         { name = "DATABASE_URL", value = "postgres://supabase_storage_admin:${var.postgres_password}@db.supabase.internal:${var.postgres_port}/${var.postgres_db}" },
         { name = "STORAGE_PUBLIC_URL", value = var.supabase_public_url },
@@ -432,7 +438,7 @@ resource "aws_ecs_task_definition" "imgproxy" {
   container_definitions = jsonencode([
     {
       name      = "imgproxy"
-      image     = "darthsim/imgproxy:v3.31.4"
+      image     = "ghcr.io/imgproxy/imgproxy:v4.0.25"
       essential = true
       portMappings = [
         {
@@ -443,7 +449,11 @@ resource "aws_ecs_task_definition" "imgproxy" {
       environment = [
         { name = "IMGPROXY_BIND", value = ":5001" },
         { name = "IMGPROXY_LOCAL_FILESYSTEM_ROOT", value = "/" },
-        { name = "IMGPROXY_USE_ETAG", value = "true" },
+        { name = "IMGPROXY_USE_ETAG", value = "false" },
+        { name = "IMGPROXY_JPEG_PROGRESSIVE", value = "true" },
+        { name = "IMGPROXY_FORMAT_QUALITY", value = "jpeg=80,avif=62,webp=80" },
+        { name = "IMGPROXY_MAX_SRC_FILE_SIZE", value = "52428800" },
+        { name = "IMGPROXY_MAX_ANIMATION_FRAMES", value = "150" },
         { name = "IMGPROXY_AUTO_WEBP", value = tostring(var.imgproxy_enable_webp_detection) },
         { name = "IMGPROXY_MAX_SRC_RESOLUTION", value = "16.8" }
       ]

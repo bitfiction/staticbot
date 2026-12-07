@@ -1,8 +1,33 @@
 # Supabase templates: follow-ups
 
-Open work after the 2026-10-12 upstream sync (self-hosted 0.8.2, Envoy, Postgres 17), the per-tenant Postgres redesign and the schema-upgrade and backup work (`_shared/supabase-db-lifecycle`). Everything below was validated with `tofu validate` and Docker only, never on real DOKS, ECS or Spaces.
+Open work after the 2026-12-07 upstream sync (self-hosted 0.8.6, Envoy, Postgres 17), the per-tenant Postgres redesign and the schema-upgrade and backup work (`_shared/supabase-db-lifecycle`). Everything below was validated with `tofu validate` and Docker only, never on real DOKS, ECS or Spaces.
 
-Branches: staticbot `chore/supabase-sync-2026-10-12`, staticbot-control-center `chore/supabase-mt-per-tenant-postgres`.
+Branches: the 2026-12-07 sync is uncommitted on `main` in both `staticbot` and `staticbot-control-center`.
+
+## 0. Done in the 2026-12-07 sync (self-hosted 0.8.6)
+
+Upstream commit `f44f89534f`; `scripts/supabase-sync.state.json` records it and `detect` reports "Everything is in sync with upstream".
+
+- Image bumps across all four targets (33 references): Envoy 1.39.6, GoTrue 2.199.0, Realtime 2.177.1, Storage 1.98.7, Studio 2026.11.30, Meta 0.100.1, Logflare 1.56.0, Edge Runtime 1.79.2, Supavisor 2.10.2, Vector 0.62.0. Postgres stays 17.6.1.136, so no image migrations.
+- imgproxy moved to `ghcr.io/imgproxy/imgproxy:v4.0.25`. `SERVICE_IMAGES` in the sync script now knows that registry, so imgproxy is a normal TIER 1 bump again instead of a TIER 4 "upstream no longer ships it".
+- `docker/` copies re-synced. The tenant template's subset list now includes the Edge Functions runtime modules (`logging.ts`, `memory-pressure.ts`, `events/index.ts`), which it previously carried an `index.ts` for without the modules it imports.
+- Config the image bumps depend on, ported to every stack that runs the service:
+  - Vector: `VECTOR_DANGEROUSLY_ALLOW_ENV_VAR_INTERPOLATION=true`. Without it Vector 0.62 sends the literal token placeholder as the API key and drops every log.
+  - Edge Functions: the three new files in the ConfigMap/seed, plus `--event-worker /home/deno/functions/main/events`.
+  - Realtime: `GEN_RPC_SOCKET_IP=127.0.0.1` and `CLUSTER_STRATEGIES=""` replace `DNS_NODES`. Every deployment is one replica, so `RELEASE_COOKIE` stays unset as upstream recommends for single-node; set it explicitly (same value on every node) before ever running more than one replica.
+  - Storage: `UPLOAD_SIGNED_URL_EXPIRATION_TIME=7200`; `POSTGREST_URL` removed.
+  - Auth: `GOTRUE_DB_MAX_POOL_SIZE` and `GOTRUE_DB_MAX_IDLE_POOL_SIZE`, both 10. Without them Auth opens a new database connection per query.
+  - PostgREST: `PGRST_DB_USE_LEGACY_GUCS` removed.
+  - imgproxy: `IMGPROXY_USE_ETAG=false` plus the new source-size, animation-frame and quality settings.
+  - Analytics: `LOGFLARE_SHUTDOWN_WITHDRAWAL_TIMEOUT_MS=0`.
+- Envoy: upstream `cds.yaml` now addresses the Realtime cluster by the Compose service name `realtime`. The single-tenant templates dropped their now no-op `replace()`; the tenant template re-anchored its `replace()` to that string, so tenants still reach the shared Realtime. Both renders were evaluated and parsed as YAML.
+- `FUNCTIONS_MEMORY_LIMIT` has no Kubernetes equivalent: upstream only uses it to set the Compose `mem_limit`, and the runtime reads its own cgroup limit, so `resources.limits.memory` governs. The tenant template keeps 512Mi — the runtime's per-worker budget and idle-worker reclaim adapt to it.
+- Template READMEs updated to the versions actually deployed.
+- The multi-tenant **shared** module moved from Postgres 15.8.1.085 to 17.6.1.136, so all four stacks are on the same major. That fix needed three changes in `modules-tenants/shared`: the image now comes from `local.postgres_image` with the same `postgres_major` derived from it, the `check-postgres-major` guard runs as an init container, and PGDATA moved to the `pgdata` sub-path of the PVC (a `do-block-storage` volume root holds `lost+found`, and `initdb` refuses a non-empty directory — the module would not have initialised as written). It also gained the `JWT_EXP` env var that upstream's `jwt.sql` reads; the module had `jwt_expiry` as a variable but never passed it, so `app.settings.jwt_exp` would have been empty.
+
+### 0.1 No existing installation to migrate
+
+Nothing consumes these templates yet, so there is no deployed Supabase state: no database was initialised from the stale `volumes/db/jwt.sql` / `webhooks.sql` copies, so no remediation SQL and no `_shared/supabase-db-lifecycle/migrations/` entries are needed. Every database will be created from the synced SQL. The migrations machinery stays for future upgrades.
 
 ## 1. Before the first multi-tenant test run
 
@@ -20,7 +45,7 @@ Branches: staticbot `chore/supabase-sync-2026-10-12`, staticbot-control-center `
 
 - [ ] **Public WAL-G image**: merging control-center to `main` runs `publish-wal-g.yml`, which publishes `ghcr.io/bitfiction/wal-g:v3.0.9`. Make the package public once in the GitHub package settings, then check that both architectures pull (`docker pull --platform linux/arm64 ...`). The DO and AWS templates default to this image.
 - [ ] **AWS Template registration** (`V20260322140000__create_self_hosted_supabase_template.sql`):
-  - Bump the pinned commit `a32fe46`.
+  - Bump the pinned commit to whatever lands this sync.
   - The description still says Kong.
   - `domain_name` is registered but isn't a template variable. This predates the sync.
 - [ ] **AWS deploy credentials** now also need S3 bucket creation (versioning, encryption, lifecycle, public access block) plus `iam:CreateUser`, `PutUserPolicy` and `CreateAccessKey` for the backup user.
@@ -28,12 +53,15 @@ Branches: staticbot `chore/supabase-sync-2026-10-12`, staticbot-control-center `
   - Pass the customer's Spaces key as `spaces_access_id`/`spaces_secret_key`, or set `SPACES_ACCESS_KEY_ID`/`SPACES_SECRET_ACCESS_KEY` in tf-runner. The backup bucket can't be created with the DO API token alone.
   - Don't pass `postgres_version`; it was removed.
   - Check the `k8s_version` default (`1.31.1-do.5`).
+  - The ImgProxy image now comes from `ghcr.io`, so the DOCR pull-through (if any) needs that registry too.
 
 ## 3. Verify on real infrastructure
 
+The first deploy starts from empty volumes, so none of the upgrade caveats apply yet. From the next update onward: 0.8.6's Logflare migrations are **one-way**, as are 0.8.5's Realtime migrations (rolling back breaks Postgres Changes), so back up `_supabase` before bumping the shared stack.
+
 - [ ] **DOKS**:
   - Cilium enforces the NetworkPolicies (tenant isolation, shared services).
-  - The DOCR integration pull secret appears in new tenant namespaces.
+  - The DOCR integration pull secret appears in new tenant namespaces, and `ghcr.io/imgproxy/imgproxy` pulls there.
   - The backup sidecar and migrate Job run.
   - The restore runbooks work, for a tenant and for the shared DB, as a deliberate drop-and-restore drill.
 - [ ] **ECS (AWS template)**:
@@ -41,8 +69,11 @@ Branches: staticbot `chore/supabase-sync-2026-10-12`, staticbot-control-center `
   - EFS access points work as uid 100.
   - The `db-restore` task works with the EFS root mount.
   - Deployments run with 0% minimum and 100% maximum.
+  - The functions task seeds `main/logging.ts`, `main/memory-pressure.ts` and `main/events/index.ts` from the new env vars on first start.
 - [ ] **DO Spaces**: the versioning and noncurrent-version-expiration lifecycle rules are accepted and honored, and WAL-G works with the bucket-scoped key.
 - [ ] **Per-tenant E2E** against a real tenant: the same 18 checks that passed in Docker (legacy and `sb_` keys, ES256, RLS, Realtime through the shared service, Storage, Functions, gateway restrictions).
+- [ ] **Logs after the upgrade**: confirm entries still arrive in the Logs Explorer. Vector 0.62 needs the new interpolation flag, and the failure mode is silent (rows simply never appear).
+- [ ] **Edge Functions structured logs**: upstream 0.8.6 emits `supabase.edge.logs.v1` records; check they land in the `function_logs`/`function_events` tables rather than as unstructured stderr.
 
 ## 4. Hardening and design debt
 
@@ -72,5 +103,6 @@ Branches: staticbot `chore/supabase-sync-2026-10-12`, staticbot-control-center `
 
 ## 6. Housekeeping
 
-- [ ] After the control-center branch merges, run `python scripts/supabase-sync.py detect`; the shared-module drift should clear. If `volumes/db/jwt.sql` or `webhooks.sql` are still listed, existing databases need a template migration (`_shared/supabase-db-lifecycle/migrations/`).
+- [ ] Run `python scripts/supabase-sync.py detect` after every upstream pull; it reads the fork checkout's working tree, so `git pull --ff-only` the mirror (a fetch alone still reports "all images up to date").
 - [ ] `supabase-sync.py` still reads upstream's deprecated `docker-compose.pg15.yml`. Drop it when upstream removes the file.
+- [ ] The sync script needs Python 3.10+ (`str | none` annotations). The macOS default `python3` (3.8) fails on import; use `python3.13` explicitly.

@@ -21,7 +21,7 @@ resource "kubernetes_deployment" "auth" {
       spec {
         container {
           name  = "auth"
-          image = "supabase/gotrue:v2.196.0"
+          image = "supabase/gotrue:v2.199.0"
 
           port {
             container_port = 9999
@@ -47,6 +47,15 @@ resource "kubernetes_deployment" "auth" {
           env {
             name  = "GOTRUE_DB_DATABASE_URL"
             value = "postgres://supabase_auth_admin:${var.postgres_password}@db:${var.postgres_port}/${var.postgres_db}"
+          }
+          # Without these Auth opens a new database connection per query.
+          env {
+            name  = "GOTRUE_DB_MAX_POOL_SIZE"
+            value = "10"
+          }
+          env {
+            name  = "GOTRUE_DB_MAX_IDLE_POOL_SIZE"
+            value = "10"
           }
           env {
             name  = "GOTRUE_SITE_URL"
@@ -244,7 +253,7 @@ resource "kubernetes_deployment" "rest" {
       spec {
         container {
           name    = "rest"
-          image   = "postgrest/postgrest:v14.17"
+          image   = "postgrest/postgrest:v14.18"
           command = ["postgrest"]
 
           port {
@@ -289,10 +298,6 @@ resource "kubernetes_deployment" "rest" {
                 key  = "PGRST_JWT_SECRET"
               }
             }
-          }
-          env {
-            name  = "PGRST_DB_USE_LEGACY_GUCS"
-            value = "false"
           }
           env {
             name  = "PGRST_APP_SETTINGS_JWT_EXP"
@@ -375,7 +380,7 @@ resource "kubernetes_deployment" "realtime" {
       spec {
         container {
           name  = "realtime"
-          image = "supabase/realtime:v2.134.10"
+          image = "supabase/realtime:v2.177.1"
 
           port {
             container_port = 4000
@@ -469,9 +474,16 @@ resource "kubernetes_deployment" "realtime" {
             name  = "ERL_AFLAGS"
             value = "-proto_dist inet_tcp"
           }
+          # Single node: no clustering. Upstream's entrypoint generates an
+          # ephemeral RELEASE_COOKIE when it is unset; set it explicitly (same
+          # value on every node) only if this deployment ever runs >1 replica.
           env {
-            name  = "DNS_NODES"
-            value = "''"
+            name  = "GEN_RPC_SOCKET_IP"
+            value = "127.0.0.1"
+          }
+          env {
+            name  = "CLUSTER_STRATEGIES"
+            value = ""
           }
           env {
             name  = "RLIMIT_NOFILE"
@@ -567,7 +579,7 @@ resource "kubernetes_deployment" "storage" {
         # Storage API container
         container {
           name  = "storage"
-          image = "supabase/storage-api:v1.74.0"
+          image = "supabase/storage-api:v1.98.7"
 
           port {
             container_port = 5000
@@ -593,8 +605,8 @@ resource "kubernetes_deployment" "storage" {
             }
           }
           env {
-            name  = "POSTGREST_URL"
-            value = "http://rest:3000"
+            name  = "UPLOAD_SIGNED_URL_EXPIRATION_TIME"
+            value = "7200"
           }
           # Legacy symmetric HS256 key
           env {
@@ -713,7 +725,7 @@ resource "kubernetes_deployment" "storage" {
         # ImgProxy container (same pod, shares storage PVC)
         container {
           name  = "imgproxy"
-          image = "darthsim/imgproxy:v3.31.4"
+          image = "ghcr.io/imgproxy/imgproxy:v4.0.25"
 
           port {
             container_port = 5001
@@ -730,7 +742,23 @@ resource "kubernetes_deployment" "storage" {
           }
           env {
             name  = "IMGPROXY_USE_ETAG"
+            value = "false"
+          }
+          env {
+            name  = "IMGPROXY_JPEG_PROGRESSIVE"
             value = "true"
+          }
+          env {
+            name  = "IMGPROXY_FORMAT_QUALITY"
+            value = "jpeg=80,avif=62,webp=80"
+          }
+          env {
+            name  = "IMGPROXY_MAX_SRC_FILE_SIZE"
+            value = "52428800"
+          }
+          env {
+            name  = "IMGPROXY_MAX_ANIMATION_FRAMES"
+            value = "150"
           }
           env {
             name  = "IMGPROXY_AUTO_WEBP"

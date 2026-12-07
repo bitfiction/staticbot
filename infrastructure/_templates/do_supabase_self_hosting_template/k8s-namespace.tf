@@ -122,8 +122,8 @@ resource "kubernetes_config_map" "db_lifecycle" {
 }
 
 # --- ConfigMap: Envoy API gateway config ---
-# Upstream's Envoy config, unchanged except for the Realtime cluster address:
-# compose reaches Realtime by its container name, K8s by the `realtime` Service.
+# Upstream's Envoy config, verbatim: upstream points the Realtime cluster at the
+# Compose service name `realtime`, which is also this template's Service name.
 # The listener keeps rewriting the Host header to realtime-dev.supabase-realtime
 # because Realtime derives its tenant ID ("realtime-dev") from it.
 
@@ -134,12 +134,8 @@ resource "kubernetes_config_map" "envoy_config" {
   }
 
   data = {
-    "envoy.yaml" = file("${path.module}/docker/volumes/api/envoy/envoy.yaml")
-    "cds.yaml" = replace(
-      file("${path.module}/docker/volumes/api/envoy/cds.yaml"),
-      "address: realtime-dev.supabase-realtime",
-      "address: realtime"
-    )
+    "envoy.yaml"           = file("${path.module}/docker/volumes/api/envoy/envoy.yaml")
+    "cds.yaml"             = file("${path.module}/docker/volumes/api/envoy/cds.yaml")
     "lds.template.yaml"    = file("${path.module}/docker/volumes/api/envoy/lds.template.yaml")
     "docker-entrypoint.sh" = file("${path.module}/docker/volumes/api/envoy/docker-entrypoint.sh")
   }
@@ -220,9 +216,12 @@ resource "kubernetes_config_map" "functions_init" {
   }
 
   data = {
-    "main-index.ts"  = file("${path.module}/docker/volumes/functions/main/index.ts")
-    "hello-index.ts" = file("${path.module}/docker/volumes/functions/hello/index.ts")
-    "deno.jsonc"     = file("${path.module}/docker/volumes/functions/deno.jsonc")
+    "main-index.ts"           = file("${path.module}/docker/volumes/functions/main/index.ts")
+    "main-logging.ts"         = file("${path.module}/docker/volumes/functions/main/logging.ts")
+    "main-memory-pressure.ts" = file("${path.module}/docker/volumes/functions/main/memory-pressure.ts")
+    "main-events-index.ts"    = file("${path.module}/docker/volumes/functions/main/events/index.ts")
+    "hello-index.ts"          = file("${path.module}/docker/volumes/functions/hello/index.ts")
+    "deno.jsonc"              = file("${path.module}/docker/volumes/functions/deno.jsonc")
   }
 }
 
